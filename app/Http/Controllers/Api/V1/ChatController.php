@@ -118,6 +118,8 @@ class ChatController extends Controller
             'data' => [
                 'messages' => ChatMessageResource::collection($messages->getCollection()),
 
+                'admin_last_read_at' => $conversation->admin_last_read_at?->toISOString(),
+
                 'meta' => [
                     'current_page' => $messages->currentPage(),
 

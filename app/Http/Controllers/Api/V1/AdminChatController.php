@@ -347,6 +347,8 @@ class AdminChatController extends Controller
                             ->admin_last_read_at
                             ?->toISOString(),
 
+                    'user_last_read_at' => $conversation->user_last_read_at?->toISOString(),
+
                     'last_message_at' =>
                         $conversation
                             ->last_message_at
