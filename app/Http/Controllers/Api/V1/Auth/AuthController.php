@@ -572,12 +572,32 @@ class AuthController extends Controller
         $name = trim($firstName.' '.($lastName ?? ''));
         $user = $request->user();
 
-        $user->update([
+        $user->fill([
             'name' => $name,
             'display_name' => $name,
             'first_name' => $firstName,
             'last_name' => $lastName,
         ]);
+
+        if (isset($validated['phone'])) {
+            $user->phone = $validated['phone'];
+        }
+
+        $phoneChanged = $user->isDirty('phone');
+
+        if ($phoneChanged) {
+            $user->phone_verified_at = null;
+        }
+
+        try {
+            $user->save();
+        } catch (UniqueConstraintViolationException $exception) {
+            if (! $phoneChanged) {
+                throw $exception;
+            }
+
+            throw ValidationException::withMessages(['phone' => __('validation.unique', ['attribute' => 'phone number'])]);
+        }
 
         return $this->successResponse(
             data: ['user' => new UserResource($user->fresh())],

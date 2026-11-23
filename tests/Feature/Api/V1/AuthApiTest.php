@@ -109,6 +109,61 @@ class AuthApiTest extends TestCase
         }
     }
 
+    public function test_customer_can_add_a_profile_phone_number(): void
+    {
+        $user = User::factory()->create(['first_name' => 'Aung', 'phone' => null]);
+        $this->actingAs($user, 'sanctum');
+
+        $this->patchJson($this->authUrl('profile'), [
+            'first_name' => 'Aung',
+            'phone' => '09123456789',
+        ])->assertOk()->assertJsonPath('data.user.phone', '09123456789');
+
+        $this->getJson($this->authUrl('me'))
+            ->assertOk()
+            ->assertJsonPath('data.user.phone', '09123456789');
+    }
+
+    public function test_only_a_changed_profile_phone_number_resets_verification(): void
+    {
+        $user = User::factory()->create([
+            'first_name' => 'Aung',
+            'phone' => '09123456789',
+            'phone_verified_at' => now(),
+        ]);
+        $verifiedAt = $user->fresh()->phone_verified_at->toISOString();
+        $this->actingAs($user, 'sanctum');
+
+        foreach ([[], ['phone' => '09123456789']] as $phonePayload) {
+            $this->patchJson($this->authUrl('profile'), ['first_name' => 'Aung'] + $phonePayload)
+                ->assertOk()
+                ->assertJsonPath('data.user.phone', '09123456789')
+                ->assertJsonPath('data.user.phone_verified_at', $verifiedAt);
+        }
+
+        $this->patchJson($this->authUrl('profile'), ['first_name' => 'Aung', 'phone' => '09987654321'])
+            ->assertOk()
+            ->assertJsonPath('data.user.phone', '09987654321')
+            ->assertJsonPath('data.user.phone_verified_at', null);
+    }
+
+    public function test_profile_update_rejects_invalid_and_duplicate_phone_numbers(): void
+    {
+        $user = User::factory()->create(['first_name' => 'Aung', 'phone' => '09123456789']);
+        User::factory()->create(['phone' => '09987654321']);
+        $this->actingAs($user, 'sanctum');
+
+        foreach (['09987654321', 'not a phone', '+959912345678', '09-1234 5678', null, str_repeat('1', 31)] as $phone) {
+            $this->patchJson($this->authUrl('profile'), ['first_name' => 'New', 'phone' => $phone])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('phone');
+        }
+
+        $user->refresh();
+        $this->assertSame('09123456789', $user->phone);
+        $this->assertSame('Aung', $user->first_name);
+    }
+
     public function test_customer_can_register(): void
     {
         $response = $this->postJson($this->authUrl('register'), [
