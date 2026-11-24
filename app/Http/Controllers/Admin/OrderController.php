@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
-use App\Events\OrderPaymentConfirmed;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Order\UpdateOrderPaymentRequest;
 use App\Http\Requests\Admin\Order\UpdateOrderStatusRequest;
@@ -206,28 +205,7 @@ class OrderController extends Controller
 
     public function updatePayment(UpdateOrderPaymentRequest $request, Order $order): JsonResponse
     {
-        /*
-        |--------------------------------------------------------------------------
-        | Current Payment Status
-        |--------------------------------------------------------------------------
-        */
-
-        $previousPaymentStatus = $order->payment_status;
-
         $newPaymentStatus = PaymentStatus::from($request->validated('payment_status'));
-
-        logger()->info('Payment transition requested', [
-            'order_id' => $order->id,
-            'order_number' => $order->order_number,
-            'previous_payment_status' => $previousPaymentStatus->value,
-            'requested_payment_status' => $newPaymentStatus->value,
-        ]);
-
-        /*
-        |--------------------------------------------------------------------------
-        | Transition
-        |--------------------------------------------------------------------------
-        */
 
         try {
             $updatedOrder = $this->orderService->transitionPayment($order, $newPaymentStatus);
@@ -237,66 +215,6 @@ class OrderController extends Controller
                 'message' => $exception->getMessage(),
             ], 422);
         }
-
-        /*
-        |--------------------------------------------------------------------------
-        | Refresh Order
-        |--------------------------------------------------------------------------
-        |
-        | Make sure we are comparing against the actual database state.
-        |--------------------------------------------------------------------------
-        */
-
-        $updatedOrder->refresh();
-
-        logger()->info('Payment transition completed', [
-            'order_id' => $updatedOrder->id,
-            'previous_payment_status' => $previousPaymentStatus->value,
-            'current_payment_status' => $updatedOrder->payment_status->value,
-        ]);
-
-        /*
-        |--------------------------------------------------------------------------
-        | Payment Confirmation
-        |--------------------------------------------------------------------------
-        */
-
-        if (
-            $previousPaymentStatus !== PaymentStatus::Paid
-            && $updatedOrder->payment_status === PaymentStatus::Paid
-        ) {
-            logger()->info('Dispatching OrderPaymentConfirmed', [
-                'order_id' => $updatedOrder->id,
-                'order_number' => $updatedOrder->order_number,
-            ]);
-
-            try {
-                OrderPaymentConfirmed::dispatch($updatedOrder);
-
-                logger()->info('OrderPaymentConfirmed dispatched', [
-                    'order_id' => $updatedOrder->id,
-                ]);
-            } catch (\Throwable $exception) {
-                logger()->error('OrderPaymentConfirmed dispatch failed', [
-                    'order_id' => $updatedOrder->id,
-                    'message' => $exception->getMessage(),
-                ]);
-
-                report($exception);
-            }
-        } else {
-            logger()->info('Payment confirmation event not required', [
-                'order_id' => $updatedOrder->id,
-                'previous_payment_status' => $previousPaymentStatus->value,
-                'current_payment_status' => $updatedOrder->payment_status->value,
-            ]);
-        }
-
-        /*
-        |--------------------------------------------------------------------------
-        | Response
-        |--------------------------------------------------------------------------
-        */
 
         return response()->json([
             'success' => true,

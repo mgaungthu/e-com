@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
+use App\Events\OrderStatusChanged;
 use App\Models\CustomerProfile;
 use App\Models\Order;
 use App\Models\User;
@@ -74,6 +75,8 @@ class OrderService
                 $this->syncCustomerProfile($lockedOrder->user_id);
             }
 
+            OrderStatusChanged::dispatch($lockedOrder, $currentStatus, $targetStatus);
+
             return $lockedOrder->refresh();
         });
     }
@@ -120,6 +123,8 @@ class OrderService
             ) {
                 $this->syncCustomerProfile($lockedOrder->user_id);
             }
+
+            OrderStatusChanged::dispatch($lockedOrder, $currentStatus, $targetStatus);
 
             return $lockedOrder->refresh();
         });

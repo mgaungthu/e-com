@@ -4,6 +4,11 @@ namespace Tests\Feature;
 
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
+use App\Events\OrderPlaced;
+use App\Services\Notifications\ExpoPushService;
+use Illuminate\Mail\Events\MessageSent;
+use Illuminate\Support\Facades\Event;
+use PHPUnit\Framework\Attributes\DataProvider;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
@@ -111,7 +116,7 @@ class OrderManagementTest extends TestCase
         $order = $this->order($customer, ['grand_total' => 30000]);
         $this->addItem($order, $product, 2, 15000);
 
-        foreach (['confirmed', 'processing', 'shipped', 'delivered'] as $status) {
+        foreach (['confirmed', 'delivering', 'delivered'] as $status) {
             $this->actingAs($manager)->patchJson("/admin/orders/{$order->id}/status", ['status' => $status])->assertOk();
         }
 
@@ -150,6 +155,69 @@ class OrderManagementTest extends TestCase
             ->patchJson("/admin/orders/{$order->id}/status", ['status' => 'confirmed'])
             ->assertForbidden();
         $this->actingAs($productManager)->getJson('/admin/orders')->assertForbidden();
+    }
+
+    public static function notificationTransitions(): array
+    {
+        return [
+            ['status', 'pending', 'confirmed', null],
+            ['status', 'confirmed', 'delivering', null],
+            ['status', 'delivering', 'delivered', 'Order delivered'],
+            ['status', 'pending', 'cancelled', 'Order cancelled'],
+            ['payment_status', 'pending', 'paid', 'Payment Confirmed'],
+            ['payment_status', 'failed', 'paid', 'Payment Confirmed'],
+            ['payment_status', 'pending', 'failed', 'Payment failed'],
+            ['payment_status', 'paid', 'refunded', 'Payment refunded'],
+            ['payment_status', 'failed', 'pending', 'Payment pending again'],
+        ];
+    }
+
+    #[DataProvider('notificationTransitions')]
+    public function test_status_change_notifies_owner_once(string $field, string $from, string $to, ?string $subject): void
+    {
+        $customer = $this->userWithRole('customer');
+        $order = $this->order($customer, [$field => $from]);
+        $this->addItem($order, $this->product());
+        $this->actingAs($this->userWithRole('super_admin'));
+
+        $this->mock(ExpoPushService::class)->shouldReceive('sendToUser')->once()
+            ->withArgs(fn ($user, $title, $body, $data) => $user->is($customer)
+                && $data['order_id'] === $order->id && $data['status'] === $to
+                && $data['type'] === ($field === 'status' ? 'order_status' : 'payment_status'));
+        $emails = [];
+        $htmlBodies = [];
+        Event::listen(MessageSent::class, function ($event) use (&$emails, &$htmlBodies) {
+            $htmlBodies[] = $event->message->getHtmlBody();
+            $emails[] = [$event->message->getTo()[0]->getAddress(), $event->message->getSubject()];
+        });
+
+        $action = $field === 'status' ? 'status' : 'payment';
+        $url = "/admin/orders/{$order->id}/{$action}";
+        $this->patchJson($url, [$field => $to])->assertOk();
+        $this->patchJson($url, [$field => $to])->assertUnprocessable();
+        $this->assertSame($subject ? [[$customer->email, $subject.' - '.$order->order_number]] : [], $emails);
+
+        if ($subject !== null) {
+            $this->assertIsString($htmlBodies[0]);
+            $this->assertStringContainsString('<!DOCTYPE html>', $htmlBodies[0]);
+            $this->assertStringContainsString('assets/logo-white.png', $htmlBodies[0]);
+            $this->assertStringContainsString($subject, $htmlBodies[0]);
+            $this->assertStringContainsString($order->order_number, $htmlBodies[0]);
+            if ($to !== 'paid') {
+                $this->assertStringContainsString("is now {$to}.", $htmlBodies[0]);
+                $this->assertStringNotContainsString('Amount Paid', $htmlBodies[0]);
+            }
+        }
+    }
+
+    public function test_order_placement_sends_one_pending_order_push(): void
+    {
+        $customer = $this->userWithRole('customer');
+        $order = $this->order($customer);
+        $this->mock(ExpoPushService::class)->shouldReceive('sendToUser')->once()
+            ->withArgs(fn ($user, $title, $body, $data) => $user->is($customer)
+                && $data === ['type' => 'order_status', 'order_id' => $order->id, 'status' => 'pending']);
+        OrderPlaced::dispatch($order);
     }
 
     private function userWithRole(string $role): User
