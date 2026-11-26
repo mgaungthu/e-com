@@ -23,6 +23,18 @@ class Conversation extends Model
         'admin_last_read_at' => 'datetime',
     ];
 
+    public static function forCustomer(User $customer, bool $customerIsReading = false): self
+    {
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($customer, $customerIsReading) {
+            User::query()->whereKey($customer->id)->lockForUpdate()->firstOrFail();
+
+            return self::query()->orderBy('id')->firstOrCreate(
+                ['user_id' => $customer->id],
+                ['status' => 'open', 'user_last_read_at' => $customerIsReading ? now() : null],
+            );
+        });
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

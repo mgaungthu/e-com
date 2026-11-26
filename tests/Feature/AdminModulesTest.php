@@ -105,6 +105,31 @@ class AdminModulesTest extends TestCase
             ->assertJsonPath('errors.currency.0', 'The selected currency is invalid.');
     }
 
+    public function test_app_update_drafts_are_private_until_published(): void
+    {
+        $settings = 'http://'.config('app.admin_domain').'/admin/settings/app-updates/android';
+        $public = 'http://'.config('app.api_domain').'/v1/app-updates/android';
+        $draft = [
+            'version' => '1.2.0',
+            'latest_build' => 12,
+            'minimum_supported_build' => 5,
+            'update_url' => 'https://example.com/app',
+            'release_note' => 'Booking improvements',
+        ];
+
+        $this->actingAs($this->userWithRole('customer'))->putJson($settings, $draft)->assertForbidden();
+        $this->actingAs($this->userWithRole('admin'))->postJson($settings.'/publish')->assertUnprocessable();
+        $this->putJson($settings, ['minimum_supported_build' => 13] + $draft)->assertJsonValidationErrors('minimum_supported_build');
+        $this->putJson($settings, $draft)->assertOk();
+        $this->getJson($public)->assertExactJson(['success' => true, 'data' => null]);
+        $this->postJson($settings.'/publish')->assertOk();
+        $this->putJson($settings, ['latest_build' => 13] + $draft)->assertOk();
+        $this->getJson($public)->assertJsonPath('data.latest_build', 12);
+        $this->getJson($public.'-apk')->assertJsonPath('data', null);
+        $this->deleteJson($settings.'/publish')->assertOk();
+        $this->getJson($public)->assertExactJson(['success' => true, 'data' => null]);
+    }
+
     private function userWithRole(string $role): User
     {
         $user = User::factory()->create(['status' => 'active']);

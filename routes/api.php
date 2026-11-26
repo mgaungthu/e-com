@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AppUpdateController;
 use App\Http\Controllers\Api\V1\AddressController;
 use App\Http\Controllers\Api\V1\AdminChatController;
 use App\Http\Controllers\Api\V1\AdminQuickReplyController;
@@ -24,6 +25,9 @@ use Illuminate\Support\Facades\Route;
 
 Route::domain(config('app.api_domain'))->group(function () {
     Route::prefix('v1')->group(function () {
+        Route::get('/app-updates/{channel}', [AppUpdateController::class, 'show'])
+            ->whereIn('channel', ['ios', 'android', 'android-apk']);
+
 
         /*
         |--------------------------------------------------------------------------
@@ -297,6 +301,8 @@ Route::domain(config('app.api_domain'))->group(function () {
 
                     Route::controller(AdminChatController::class)
                         ->group(function () {
+                            Route::get('/customers', 'customers');
+                            Route::post('/customers/{customer}/messages', 'start')->middleware('throttle:30,1');
                             Route::get('/conversations', 'index');
 
                             Route::get('/conversations/{conversation}/messages', 'messages');

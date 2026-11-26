@@ -1,3 +1,4 @@
+import AppUpdates from "./AppUpdates";
 import { type FormEvent, useEffect, useState } from "react";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -453,6 +454,7 @@ export default function SettingsPage() {
                     submitIcon={<Settings2 size={18} />}
                 />
             </form>
+            <AppUpdates />
         </div>
     );
 }

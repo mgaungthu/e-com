@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AppUpdateController;
 use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\CustomerNoteController;
@@ -214,6 +215,17 @@ Route::domain(config('app.admin_domain'))->group(function () {
             | Settings
             |--------------------------------------------------------------------------
             */
+
+            Route::prefix('settings/app-updates/{channel}')
+                ->where(['channel' => 'ios|android|android-apk'])
+                ->middleware('can:settings.manage')
+                ->controller(AppUpdateController::class)
+                ->group(function () {
+                    Route::get('/', 'settings');
+                    Route::put('/', 'save');
+                    Route::post('/publish', 'publish');
+                    Route::delete('/publish', 'unpublish');
+                });
 
             Route::get('/settings', [SettingController::class, 'index'])->name('admin.settings.index');
 

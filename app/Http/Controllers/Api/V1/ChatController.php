@@ -382,15 +382,6 @@ class ChatController extends Controller
      */
     private function conversationForUser(Request $request): Conversation
     {
-        return Conversation::query()
-            ->firstOrCreate([
-                'user_id' => $request
-                    ->user()
-                    ->id,
-            ], [
-                'status' => 'open',
-
-                'user_last_read_at' => now(),
-            ], );
+        return Conversation::forCustomer($request->user(), true);
     }
 }

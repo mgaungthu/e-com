@@ -7,6 +7,7 @@ use App\Http\Resources\Admin\ChatConversationResource;
 use App\Http\Resources\Api\V1\ChatMessageResource;
 use App\Models\Conversation;
 use App\Models\Product;
+use App\Models\User;
 use App\Services\Chat\ChatImageService;
 use App\Services\Notifications\ChatPushNotificationService;
 use Illuminate\Http\JsonResponse;
@@ -18,6 +19,39 @@ use Throwable;
 
 class AdminChatController extends Controller
 {
+    public function customers(Request $request)
+    {
+        Gate::authorize('chat.view');
+        Gate::authorize('chat.reply');
+        $request->validate(['search' => ['nullable', 'string', 'max:255']]);
+        $term = '%'.$request->string('search')->trim().'%';
+
+        return User::query()->select(['id', 'name', 'display_name', 'email', 'phone'])
+            ->addSelect(['conversation_id' => Conversation::select('id')
+                ->whereColumn('user_id', 'users.id')->orderBy('id')->limit(1)])
+            ->where('role', 'customer')
+            ->where(function ($query) use ($term) {
+                $query->where('name', 'like', $term)->orWhere('display_name', 'like', $term)
+                    ->orWhere('email', 'like', $term)->orWhere('phone', 'like', $term);
+            })->orderBy('name')->orderBy('id')->simplePaginate(25);
+    }
+
+    public function start(Request $request, User $customer, ChatPushNotificationService $push, ChatImageService $images)
+    {
+        Gate::authorize('chat.view');
+        Gate::authorize('chat.reply');
+        abort_unless($customer->role === 'customer', 404);
+        $request->validate(['message' => ['required', 'string', 'max:5000']]);
+        $request->merge(['type' => 'text']);
+
+        return DB::transaction(function () use ($customer, $request, $push, $images) {
+            $conversation = Conversation::forCustomer($customer);
+            $this->storeMessage($request, $conversation, $push, $images);
+
+            return response()->json(['conversation_id' => $conversation->id], 201);
+        });
+    }
+
     /**
      * Get all customer conversations.
      */
@@ -182,7 +216,7 @@ class AdminChatController extends Controller
 
         return ChatConversationResource::collection(
             $conversations
-        );
+        )->additional(['can_start' => Gate::allows('chat.reply')]);
     }
 
     /**
@@ -753,10 +787,7 @@ class AdminChatController extends Controller
         |--------------------------------------------------------------------------
         */
 
-        $chatPush->notifyCustomer(
-            $conversation,
-            $message
-        );
+        DB::afterCommit(fn () => $chatPush->notifyCustomer($conversation, $message));
 
         return response()->json([
             'message' =>
