@@ -10,6 +10,8 @@ class CheckoutPreviewResource extends JsonResource
     public function toArray(Request $request): array
     {
         return [
+            'fulfillment_method' => $this['fulfillment_method'],
+            'pickup_location' => $this['pickup_location'],
             'cart' => $this['cart'],
             'shipping_address' => $this['shipping_address'],
             'billing_address' => $this['billing_address'],

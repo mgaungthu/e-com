@@ -23,7 +23,15 @@
     "
 >
     @php
-        $shipping = $order->shipping_address ?? [];
+        $shop = $order->pickup_location;
+        $shipping = $shop ? [
+            'recipient_name' => $order->pickup_contact['name'],
+            'phone' => $order->pickup_contact['phone'],
+            'address_line_one' => $shop['name'],
+            'address_line_two' => $shop['address'],
+            'city' => $shop['opening_hours'],
+            'state' => $shop['phone'],
+        ] : ($order->shipping_address ?? []);
         $payment = $order->latestPayment;
 
         $recipientName =
@@ -174,8 +182,7 @@
                                         color: #8B8B95;
                                     "
                                 >
-                                    You selected Cash on Delivery. Payment will be
-                                    collected when your order is delivered.
+                                    {{ $shop ? 'Pay at the shop when collecting your order.' : 'You selected Cash on Delivery. Payment will be collected when your order is delivered.' }}
                                 </p>
                             @else
                                 <p
@@ -444,7 +451,7 @@
                                             color: #8B8B95;
                                         "
                                     >
-                                        Shipping
+                                        {{ $shop ? 'Pickup fee' : 'Shipping' }}
                                     </td>
 
                                     <td
@@ -570,7 +577,7 @@
                                                 color: #21191A;
                                             "
                                         >
-                                            {{ $paymentMethodName }}
+                                            {{ $shop && $isCashOnDelivery ? 'Pay at Shop' : $paymentMethodName }}
                                         </div>
                                     </td>
 
@@ -602,7 +609,7 @@
                                             "
                                         >
                                             @if ($isCashOnDelivery)
-                                                Cash on Delivery
+                                                {{ $shop ? 'Pay at Shop' : 'Cash on Delivery' }}
                                             @else
                                                 Pending Verification
                                             @endif
@@ -621,7 +628,7 @@
                                     color: #21191A;
                                 "
                             >
-                                Delivery Address
+                                {{ $shop ? 'Shop pickup' : 'Delivery Address' }}
                             </h2>
 
                             <table
@@ -741,7 +748,9 @@
                                             color: #21191A;
                                         "
                                     >
-                                        @if ($isCashOnDelivery)
+                                        @if ($shop)
+                                            Please wait for your pickup confirmation before visiting the shop.
+                                        @elseif ($isCashOnDelivery)
                                             Payment will be collected when your order
                                             is delivered. We will keep you updated as
                                             your order progresses.

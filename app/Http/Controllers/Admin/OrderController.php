@@ -36,6 +36,7 @@ class OrderController extends Controller
                 'max:255',
             ],
 
+            'fulfillment_method' => ['sometimes', 'in:delivery,pickup'],
             'status' => [
                 'nullable',
                 Rule::enum(OrderStatus::class),
@@ -96,6 +97,10 @@ class OrderController extends Controller
         | Order Status Filter
         |--------------------------------------------------------------------------
         */
+
+        if ($request->filled('fulfillment_method')) {
+            $query->where('fulfillment_method', $request->input('fulfillment_method'));
+        }
 
         if ($request->filled('status')) {
             $query->where('status', $request

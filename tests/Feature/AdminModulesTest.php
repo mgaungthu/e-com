@@ -95,10 +95,20 @@ class AdminModulesTest extends TestCase
             'support_phone' => '091111111', 'currency' => 'MMK', 'timezone' => 'Asia/Yangon',
             'order_prefix' => 'SHOP', 'default_low_stock_threshold' => 10,
             'tax_rate' => 5, 'shipping_fee' => 2500,
+            'checkout_discount_enabled' => false, 'checkout_discount_percent' => 10,
         ];
         $this->actingAs($admin)->putJson('/admin/settings', $settings)->assertOk();
         $this->assertDatabaseHas('settings', ['key' => 'store_name', 'value' => 'Myanmar Store']);
 
+        $settings['pickup_enabled'] = true;
+        $this->putJson('/admin/settings', $settings)
+            ->assertJsonValidationErrors(['pickup_shop_name', 'pickup_shop_address', 'pickup_shop_phone', 'pickup_opening_hours']);
+        $settings += [
+            'pickup_shop_name' => 'BSC', 'pickup_shop_address' => 'Main Street',
+            'pickup_shop_phone' => '0912345678', 'pickup_opening_hours' => '9am to 6pm',
+        ];
+        $this->putJson('/admin/settings', $settings)->assertOk();
+        $this->getJson('/admin/settings')->assertJsonPath('data.pickup_enabled', true);
         $settings['currency'] = 'USD';
         $this->actingAs($admin)->putJson('/admin/settings', $settings)
             ->assertUnprocessable()

@@ -16,6 +16,7 @@ use Tests\TestCase;
 class FeedApiTest extends TestCase
 {
     use RefreshDatabase;
+    use UsesApiDomain;
 
     public function test_only_visible_feeds_are_returned_with_ordered_media_and_products(): void
     {
@@ -32,7 +33,7 @@ class FeedApiTest extends TestCase
         $this->feed(['is_active' => false]);
         $this->feed(['published_at' => now()->addHour()]);
 
-        $this->getJson('/api/v1/feeds')
+        $this->getJson($this->apiUrl('feeds'))
             ->assertOk()
             ->assertJsonCount(1, 'data.feeds')
             ->assertJsonPath('data.feeds.0.id', $visible->id)
@@ -48,15 +49,15 @@ class FeedApiTest extends TestCase
         $user = User::factory()->create();
         Sanctum::actingAs($user);
 
-        $this->postJson("/api/v1/feeds/{$feed->id}/like")->assertOk()->assertJsonPath('data.feed.viewer.is_liked', true);
-        $this->postJson("/api/v1/feeds/{$feed->id}/like")->assertOk();
+        $this->postJson($this->apiUrl("feeds/{$feed->id}/like"))->assertOk()->assertJsonPath('data.feed.viewer.is_liked', true);
+        $this->postJson($this->apiUrl("feeds/{$feed->id}/like"))->assertOk();
         $this->assertDatabaseCount('feed_likes', 1);
-        $this->postJson("/api/v1/feeds/{$feed->id}/bookmark")->assertOk()->assertJsonPath('data.feed.viewer.is_bookmarked', true);
+        $this->postJson($this->apiUrl("feeds/{$feed->id}/bookmark"))->assertOk()->assertJsonPath('data.feed.viewer.is_bookmarked', true);
         $this->assertDatabaseCount('feed_bookmarks', 1);
-        $this->postJson("/api/v1/feeds/{$feed->id}/comments", ['comment' => 'Looks great!'])->assertCreated();
-        $this->getJson("/api/v1/feeds/{$feed->id}")->assertJsonPath('data.feed.stats.likes', 1)->assertJsonPath('data.feed.stats.comments', 1);
-        $this->deleteJson("/api/v1/feeds/{$feed->id}/like")->assertOk();
-        $this->deleteJson("/api/v1/feeds/{$feed->id}/bookmark")->assertOk();
+        $this->postJson($this->apiUrl("feeds/{$feed->id}/comments"), ['comment' => 'Looks great!'])->assertCreated();
+        $this->getJson($this->apiUrl("feeds/{$feed->id}"))->assertJsonPath('data.feed.stats.likes', 1)->assertJsonPath('data.feed.stats.comments', 1);
+        $this->deleteJson($this->apiUrl("feeds/{$feed->id}/like"))->assertOk();
+        $this->deleteJson($this->apiUrl("feeds/{$feed->id}/bookmark"))->assertOk();
         $this->assertDatabaseCount('feed_likes', 0);
         $this->assertDatabaseCount('feed_bookmarks', 0);
     }
@@ -64,9 +65,9 @@ class FeedApiTest extends TestCase
     public function test_guests_cannot_interact_with_or_comment_on_feeds(): void
     {
         $feed = $this->feed();
-        $this->postJson("/api/v1/feeds/{$feed->id}/like")->assertUnauthorized();
-        $this->postJson("/api/v1/feeds/{$feed->id}/bookmark")->assertUnauthorized();
-        $this->postJson("/api/v1/feeds/{$feed->id}/comments", ['comment' => 'Hi'])->assertUnauthorized();
+        $this->postJson($this->apiUrl("feeds/{$feed->id}/like"))->assertUnauthorized();
+        $this->postJson($this->apiUrl("feeds/{$feed->id}/bookmark"))->assertUnauthorized();
+        $this->postJson($this->apiUrl("feeds/{$feed->id}/comments"), ['comment' => 'Hi'])->assertUnauthorized();
     }
 
     public function test_feed_admin_create_accepts_images_and_rejects_video_uploads(): void
@@ -78,7 +79,7 @@ class FeedApiTest extends TestCase
 
         $this->actingAs($admin)->post('/admin/feeds', [
             'caption' => 'New post', 'status' => 'published', 'is_active' => true,
-            'published_at' => now()->toDateTimeString(),
+            'published_at' => now()->toIso8601String(),
             'images' => [UploadedFile::fake()->image('feed.png')],
         ])->assertCreated()->assertJsonPath('data.feed.media.0.type', 'image');
 
@@ -100,10 +101,10 @@ class FeedApiTest extends TestCase
         $customer->assignRole('customer');
         Sanctum::actingAs($customer);
 
-        $this->post('/api/v1/feeds', [
+        $this->post($this->apiUrl('feeds'), [
             'status' => 'published',
             'is_active' => true,
-            'published_at' => now()->toDateTimeString(),
+            'published_at' => now()->toIso8601String(),
             'images' => [UploadedFile::fake()->image('feed.png')],
         ])->assertForbidden();
 
@@ -114,11 +115,11 @@ class FeedApiTest extends TestCase
         $admin->assignRole('admin');
         Sanctum::actingAs($admin);
 
-        $this->post('/api/v1/feeds', [
+        $this->post($this->apiUrl('feeds'), [
             'caption' => 'Published from mobile',
             'status' => 'published',
             'is_active' => true,
-            'published_at' => now()->toDateTimeString(),
+            'published_at' => now()->toIso8601String(),
             'images' => [UploadedFile::fake()->image('feed.png')],
         ])->assertCreated()
             ->assertJsonPath('data.feed.caption', 'Published from mobile');

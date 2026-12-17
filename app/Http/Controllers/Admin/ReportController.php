@@ -26,7 +26,7 @@ class ReportController extends Controller
                 $from->startOfDay(),
                 $to->endOfDay(),
             ])
-            ->where('status', OrderStatus::Delivered)
+            ->whereIn('status', OrderStatus::completed())
             ->where('payment_status', PaymentStatus::Paid);
 
         return response()->json([

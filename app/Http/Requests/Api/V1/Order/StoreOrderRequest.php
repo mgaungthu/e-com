@@ -8,6 +8,8 @@ use Illuminate\Validation\Rule;
 
 class StoreOrderRequest extends FormRequest
 {
+    use \App\Http\Requests\Api\V1\FulfillmentRules;
+
     public function authorize(): bool
     {
         return true;
@@ -53,18 +55,9 @@ class StoreOrderRequest extends FormRequest
             (bool) ($paymentMethod?->requires_proof ?? false);
 
         return [
-            'shipping_address_id' => [
-                'required',
-                'integer',
-                'exists:addresses,id',
-            ],
-
-            'billing_address_id' => [
-                'required',
-                'integer',
-                'exists:addresses,id',
-            ],
-
+            ...$this->fulfillmentRules(),
+            'pickup_name' => ['required_if:fulfillment_method,pickup', 'string', 'max:120'],
+            'pickup_phone' => ['required_if:fulfillment_method,pickup', 'string', 'max:30', 'regex:/^\+?[0-9](?:[ ()-]*[0-9]){6,14}$/'],
             'payment_method_id' => [
                 'required',
                 'integer',

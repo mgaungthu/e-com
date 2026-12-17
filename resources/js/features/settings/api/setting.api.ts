@@ -1,6 +1,13 @@
 import { api } from "@/api/client";
 
 export type Settings = {
+    pickup_enabled: boolean;
+    pickup_shop_name: string;
+    pickup_shop_address: string;
+    pickup_shop_phone: string;
+    pickup_opening_hours: string;
+    pickup_google_maps_url: string;
+    pickup_instructions: string;
     store_name: string;
     support_email: string;
     support_phone: string;

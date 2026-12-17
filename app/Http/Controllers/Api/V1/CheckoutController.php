@@ -8,7 +8,8 @@ use App\Http\Resources\Api\V1\AddressResource;
 use App\Http\Resources\Api\V1\CartResource;
 use App\Http\Resources\Api\V1\CheckoutPreviewResource;
 use App\Http\Resources\Api\V1\PaymentMethodResource;
-use App\Models\Address;
+use App\Enums\FulfillmentMethod;
+use App\Services\ShopPickup;
 use App\Models\Cart;
 use App\Models\PaymentMethod;
 use App\Services\CheckoutCalculator;
@@ -20,6 +21,11 @@ class CheckoutController extends Controller
     public function __construct(
         private readonly CheckoutCalculator $checkoutCalculator,
     ) {}
+
+    public function pickup(): JsonResponse
+    {
+        return response()->json(['data' => ShopPickup::location()]);
+    }
 
     public function preview(
         CheckoutPreviewRequest $request,
@@ -52,45 +58,9 @@ class CheckoutController extends Controller
             ]);
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Shipping Address
-        |--------------------------------------------------------------------------
-        */
-
-        $shippingAddress = Address::query()
-            ->where('user_id', $userId)
-            ->find(
-                $validated['shipping_address_id'],
-            );
-
-        if (! $shippingAddress) {
-            throw ValidationException::withMessages([
-                'shipping_address_id' => [
-                    'The selected shipping address is invalid.',
-                ],
-            ]);
-        }
-
-        /*
-        |--------------------------------------------------------------------------
-        | Billing Address
-        |--------------------------------------------------------------------------
-        */
-
-        $billingAddress = Address::query()
-            ->where('user_id', $userId)
-            ->find(
-                $validated['billing_address_id'],
-            );
-
-        if (! $billingAddress) {
-            throw ValidationException::withMessages([
-                'billing_address_id' => [
-                    'The selected billing address is invalid.',
-                ],
-            ]);
-        }
+        $method = $request->fulfillmentMethod();
+        [$shippingAddress, $billingAddress] = $request->deliveryAddresses();
+        $pickupLocation = $method === FulfillmentMethod::Pickup ? ShopPickup::requireLocation() : null;
 
         /*
         |--------------------------------------------------------------------------
@@ -185,6 +155,7 @@ class CheckoutController extends Controller
             $this->checkoutCalculator->calculate(
                 $cart->items,
                 $shippingAddress,
+                $method,
             );
 
         /*
@@ -196,15 +167,10 @@ class CheckoutController extends Controller
         $preview = [
             'cart' => new CartResource($cart),
 
-            'shipping_address' =>
-                new AddressResource(
-                    $shippingAddress,
-                ),
-
-            'billing_address' =>
-                new AddressResource(
-                    $billingAddress,
-                ),
+            'fulfillment_method' => $method->value,
+            'pickup_location' => $pickupLocation,
+            'shipping_address' => $shippingAddress ? new AddressResource($shippingAddress) : null,
+            'billing_address' => $billingAddress ? new AddressResource($billingAddress) : null,
 
             'payment_method' =>
                 $paymentMethod

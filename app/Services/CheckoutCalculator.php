@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\FulfillmentMethod;
 use App\Models\Address;
 use App\Models\CartItem;
 use App\Models\Location;
@@ -14,7 +15,7 @@ class CheckoutCalculator
      * @param  Collection<int, CartItem>  $items
      * @return array{subtotal: float, discount_percentage: float, discount_total: float, total: float, shipping_total: float, tax_rate: float, tax_total: float, grand_total: float, lines: array<int, array{cart_item: CartItem, unit_price: float, line_total: float}>}
      */
-    public function calculate(Collection $items, ?Address $shippingAddress = null): array
+    public function calculate(Collection $items, ?Address $shippingAddress = null, FulfillmentMethod $method = FulfillmentMethod::Delivery): array
     {
         $subtotal = 0.0;
         $lines = [];
@@ -60,7 +61,7 @@ class CheckoutCalculator
 
         $total = round(max(0, $subtotal - $discountTotal), 2);
 
-        $shippingTotal = $this->resolveShippingFee($shippingAddress);
+        $shippingTotal = $method === FulfillmentMethod::Pickup ? 0.0 : $this->resolveShippingFee($shippingAddress);
 
         $taxRate = $this->settingDecimal('tax_rate');
 

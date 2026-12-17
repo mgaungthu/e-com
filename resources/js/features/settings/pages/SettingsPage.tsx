@@ -40,6 +40,13 @@ const defaults: Settings = {
     order_prefix: "ORD",
     default_low_stock_threshold: 5,
     tax_rate: 0,
+    pickup_enabled: false,
+    pickup_shop_name: "",
+    pickup_shop_address: "",
+    pickup_shop_phone: "",
+    pickup_opening_hours: "",
+    pickup_google_maps_url: "",
+    pickup_instructions: "",
     shipping_fee: 0,
     checkout_discount_enabled: false,
     checkout_discount_percent: 20,
@@ -409,6 +416,28 @@ export default function SettingsPage() {
                             )}
                         />
                     </FormField>
+                </FormSection>
+
+                <FormSection title="Shop pickup" description="Customers can collect their orders without a delivery fee."
+                    icon={<Store size={20} />} contentClassName="grid gap-5 p-5 md:grid-cols-2">
+                    <CheckboxCard name="pickup_enabled" title="Enable shop pickup"
+                        description="Show Pick up at Shop in checkout."
+                        checked={values.pickup_enabled}
+                        onChange={(checked) => update("pickup_enabled", checked)}
+                        disabled={mutation.isPending} className="md:col-span-2" />
+                    {([
+                        ["pickup_shop_name", "Shop name", true],
+                        ["pickup_shop_address", "Shop address", true],
+                        ["pickup_shop_phone", "Shop phone", true],
+                        ["pickup_opening_hours", "Opening hours", true],
+                        ["pickup_google_maps_url", "Google Maps URL (HTTPS)", false],
+                        ["pickup_instructions", "Pickup instructions", false],
+                    ] as const).map(([key, label, required]) => (
+                        <FormField key={key} htmlFor={key} label={label} required={required && values.pickup_enabled} error={fieldError(key)}>
+                            <TextInput id={key} value={values[key] ?? ""} disabled={mutation.isPending}
+                                onChange={(event) => update(key, event.target.value)} error={fieldError(key)} />
+                        </FormField>
+                    ))}
                 </FormSection>
 
                 <FormSection

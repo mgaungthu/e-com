@@ -26,6 +26,24 @@ class OrderManagementTest extends TestCase
         $this->seed(RolePermissionSeeder::class);
     }
 
+    public function test_manager_filters_pickup_orders_and_cannot_mix_delivery_and_pickup_steps(): void
+    {
+        $manager = $this->userWithRole('order_manager');
+        $customer = $this->userWithRole('customer');
+        $delivery = $this->order($customer, ['status' => OrderStatus::Confirmed]);
+        $pickup = $this->order($customer, [
+            'status' => OrderStatus::Confirmed,
+            'fulfillment_method' => 'pickup',
+            'pickup_location' => ['name' => 'Shop', 'address' => 'Main Street'],
+        ]);
+        $this->actingAs($manager)->getJson('/admin/orders?fulfillment_method=pickup')
+            ->assertOk()->assertJsonCount(1, 'data.data')->assertJsonPath('data.data.0.id', $pickup->id);
+        $this->patchJson("/admin/orders/{$delivery->id}/status", ['status' => 'ready_for_pickup'])->assertUnprocessable();
+        $this->patchJson("/admin/orders/{$pickup->id}/status", ['status' => 'delivering'])->assertUnprocessable();
+        $this->patchJson("/admin/orders/{$pickup->id}/status", ['status' => 'ready_for_pickup'])
+            ->assertOk()->assertJsonPath('data.order.available_statuses', ['picked_up', 'cancelled']);
+    }
+
     public function test_order_manager_can_list_filter_and_view_orders(): void
     {
         $manager = $this->userWithRole('order_manager');

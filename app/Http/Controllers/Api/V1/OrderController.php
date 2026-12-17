@@ -7,6 +7,8 @@ use App\Enums\PaymentStatus;
 use App\Events\OrderPlaced;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Order\StoreOrderRequest;
+use App\Enums\FulfillmentMethod;
+use App\Services\ShopPickup;
 use App\Models\Address;
 use App\Models\Cart;
 use App\Models\Order;
@@ -228,57 +230,8 @@ class OrderController extends Controller
             ]);
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Validate Shipping Address
-        |--------------------------------------------------------------------------
-        */
-
-        $shippingAddress =
-            Address::query()
-                ->where(
-                    'user_id',
-                    $user->id
-                )
-                ->find(
-                    $validated[
-                        'shipping_address_id'
-                    ]
-                );
-
-        if (! $shippingAddress) {
-            throw ValidationException::withMessages([
-                'shipping_address_id' => [
-                    'The selected shipping address is invalid.',
-                ],
-            ]);
-        }
-
-        /*
-        |--------------------------------------------------------------------------
-        | Validate Billing Address
-        |--------------------------------------------------------------------------
-        */
-
-        $billingAddress =
-            Address::query()
-                ->where(
-                    'user_id',
-                    $user->id
-                )
-                ->find(
-                    $validated[
-                        'billing_address_id'
-                    ]
-                );
-
-        if (! $billingAddress) {
-            throw ValidationException::withMessages([
-                'billing_address_id' => [
-                    'The selected billing address is invalid.',
-                ],
-            ]);
-        }
+        $method = $request->fulfillmentMethod();
+        [$shippingAddress, $billingAddress] = $request->deliveryAddresses();
 
         /*
         |--------------------------------------------------------------------------
@@ -374,6 +327,7 @@ class OrderController extends Controller
                     $billingAddress,
                     $paymentMethod,
                     $validated,
+                    $method,
                     $proofPath
                 ) {
                     /*
@@ -427,7 +381,8 @@ class OrderController extends Controller
                             ->checkoutCalculator
                             ->calculate(
                                 $lockedCart->items,
-                                $shippingAddress
+                                $shippingAddress,
+                                $method
                             );
 
                     /*
@@ -442,17 +397,14 @@ class OrderController extends Controller
                                 'user_id' =>
                                     $user->id,
 
-                                'shipping_address' =>
-                                    $this
-                                        ->addressSnapshot(
-                                            $shippingAddress
-                                        ),
-
-                                'billing_address' =>
-                                    $this
-                                        ->addressSnapshot(
-                                            $billingAddress
-                                        ),
+                                'fulfillment_method' => $method,
+                                'pickup_location' => $method === FulfillmentMethod::Pickup ? ShopPickup::requireLocation() : null,
+                                'pickup_contact' => $method === FulfillmentMethod::Pickup ? [
+                                    'name' => $validated['pickup_name'],
+                                    'phone' => $validated['pickup_phone'],
+                                ] : null,
+                                'shipping_address' => $shippingAddress ? $this->addressSnapshot($shippingAddress) : null,
+                                'billing_address' => $billingAddress ? $this->addressSnapshot($billingAddress) : null,
 
                                 'status' =>
                                     OrderStatus::Pending,
@@ -708,7 +660,7 @@ class OrderController extends Controller
 
         $message =
             $isCashOnDelivery
-                ? 'Order placed successfully. Payment will be collected on delivery.'
+                ? ($method === FulfillmentMethod::Pickup ? 'Order placed successfully. Pay at the shop.' : 'Order placed successfully. Payment will be collected on delivery.')
                 : 'Order submitted successfully and is awaiting payment verification.';
 
         return response()->json([

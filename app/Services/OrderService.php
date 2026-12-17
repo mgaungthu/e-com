@@ -36,7 +36,7 @@ class OrderService
 
             $currentStatus = $lockedOrder->status;
 
-            if (! $currentStatus->canTransitionTo($targetStatus)) {
+            if (! $currentStatus->canTransitionTo($targetStatus, $lockedOrder->fulfillment_method)) {
                 throw new DomainException(
                     "Order cannot move from {$currentStatus->value} to {$targetStatus->value}."
                 );
@@ -69,7 +69,7 @@ class OrderService
             ]);
 
             if (
-                $targetStatus === OrderStatus::Delivered &&
+                in_array($targetStatus, OrderStatus::completed(), true) &&
                 $lockedOrder->user_id
             ) {
                 $this->syncCustomerProfile($lockedOrder->user_id);
@@ -118,7 +118,7 @@ class OrderService
             ]);
 
             if (
-                $lockedOrder->status === OrderStatus::Delivered &&
+                in_array($lockedOrder->status, OrderStatus::completed(), true) &&
                 $lockedOrder->user_id
             ) {
                 $this->syncCustomerProfile($lockedOrder->user_id);
@@ -135,6 +135,8 @@ class OrderService
         return match ($status) {
             OrderStatus::Confirmed => 'confirmed_at',
             OrderStatus::Delivering => 'processing_at',
+            OrderStatus::ReadyForPickup => 'ready_for_pickup_at',
+            OrderStatus::PickedUp => 'picked_up_at',
             OrderStatus::Delivered => 'delivered_at',
             OrderStatus::Cancelled => 'cancelled_at',
             OrderStatus::Pending => throw new DomainException(
@@ -145,17 +147,17 @@ class OrderService
 
     private function syncCustomerProfile(int $customerId): void
     {
-        $deliveredOrders = Order::query()
+        $completedOrders = Order::query()
             ->where('user_id', $customerId)
-            ->where('status', OrderStatus::Delivered);
+            ->whereIn('status', OrderStatus::completed());
 
-        $summary = (clone $deliveredOrders)
+        $summary = (clone $completedOrders)
             ->selectRaw(
-                'COUNT(*) as order_count, MIN(delivered_at) as first_order_at, MAX(delivered_at) as last_order_at'
+                'COUNT(*) as order_count, MIN(COALESCE(delivered_at, picked_up_at)) as first_order_at, MAX(COALESCE(delivered_at, picked_up_at)) as last_order_at'
             )
             ->first();
 
-        $totalSpent = (clone $deliveredOrders)
+        $totalSpent = (clone $completedOrders)
             ->where('payment_status', PaymentStatus::Paid)
             ->sum('grand_total');
 

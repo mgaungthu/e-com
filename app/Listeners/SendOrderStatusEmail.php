@@ -17,6 +17,7 @@ class SendOrderStatusEmail implements ShouldQueue
     public function shouldQueue(OrderStatusChanged $event): bool
     {
         return match ($event->status) {
+            OrderStatus::ReadyForPickup, OrderStatus::PickedUp,
             OrderStatus::Delivered, OrderStatus::Cancelled,
             PaymentStatus::Paid, PaymentStatus::Failed, PaymentStatus::Refunded => true,
             PaymentStatus::Pending => $event->previous === PaymentStatus::Failed,

@@ -26,7 +26,7 @@ class DashboardController extends Controller
                 'date' => $date->toDateString(),
                 'orders' => (clone $orders)->count(),
                 'revenue' => (clone $orders)
-                    ->where('status', OrderStatus::Delivered)
+                    ->whereIn('status', OrderStatus::completed())
                     ->where('payment_status', PaymentStatus::Paid)
                     ->sum('grand_total'),
             ];
@@ -39,7 +39,7 @@ class DashboardController extends Controller
                     'total_orders' => Order::query()->count(),
                     'today_orders' => Order::query()->whereDate('created_at', today())->count(),
                     'total_revenue' => Order::query()
-                        ->where('status', OrderStatus::Delivered)
+                        ->whereIn('status', OrderStatus::completed())
                         ->where('payment_status', PaymentStatus::Paid)
                         ->sum('grand_total'),
                     'total_customers' => User::query()->role('customer')->count(),
@@ -60,7 +60,7 @@ class DashboardController extends Controller
                 'top_products' => OrderItem::query()
                     ->selectRaw('product_id, product_name, sku, SUM(quantity) as units_sold, SUM(line_total) as revenue')
                     ->whereHas('order', fn ($query) => $query
-                        ->where('status', OrderStatus::Delivered)
+                        ->whereIn('status', OrderStatus::completed())
                         ->where('payment_status', PaymentStatus::Paid))
                     ->groupBy('product_id', 'product_name', 'sku')
                     ->orderByDesc('units_sold')

@@ -236,6 +236,7 @@ Route::domain(config('app.api_domain'))->group(function () {
             |--------------------------------------------------------------------------
             */
 
+            Route::get('/checkout/pickup', [CheckoutController::class, 'pickup']);
             Route::post('/checkout/preview', [CheckoutController::class, 'preview']);
 
             /*

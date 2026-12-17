@@ -25,7 +25,15 @@
     @php
         $customer = $order->customer;
 
-        $shipping = $order->shipping_address ?? [];
+        $shop = $order->pickup_location;
+        $shipping = $shop ? [
+            'recipient_name' => $order->pickup_contact['name'],
+            'phone' => $order->pickup_contact['phone'],
+            'address_line_one' => $shop['name'],
+            'address_line_two' => $shop['address'],
+            'city' => $shop['opening_hours'],
+            'state' => $shop['phone'],
+        ] : ($order->shipping_address ?? []);
 
         $payment = $order->latestPayment;
 
@@ -57,7 +65,7 @@
             );
 
         $paymentStatus = $isCashOnDelivery
-            ? 'Cash on Delivery'
+            ? ($shop ? 'Pay at Shop' : 'Cash on Delivery')
             : ucfirst(
                 str_replace(
                     '_',
@@ -469,7 +477,7 @@
                                             color: #8B8B95;
                                         "
                                     >
-                                        Shipping
+                                        {{ $shop ? 'Pickup fee' : 'Shipping' }}
                                     </td>
 
                                     <td
@@ -592,7 +600,7 @@
                                                 color: #21191A;
                                             "
                                         >
-                                            {{ $paymentMethodName }}
+                                            {{ $shop && $isCashOnDelivery ? 'Pay at Shop' : $paymentMethodName }}
                                         </div>
 
                                         @if ($payment?->reference_number)
@@ -650,7 +658,7 @@
                                     color: #21191A;
                                 "
                             >
-                                Delivery Address
+                                {{ $shop ? 'Shop pickup' : 'Delivery Address' }}
                             </h2>
 
                             <table

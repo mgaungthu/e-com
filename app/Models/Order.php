@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\FulfillmentMethod;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use Illuminate\Database\Eloquent\Model;
@@ -18,6 +19,11 @@ class Order extends Model
     ];
 
     protected $fillable = [
+        'fulfillment_method',
+        'pickup_location',
+        'pickup_contact',
+        'ready_for_pickup_at',
+        'picked_up_at',
         'order_number',
         'user_id',
 
@@ -71,6 +77,11 @@ class Order extends Model
     protected function casts(): array
     {
         return [
+            'fulfillment_method' => FulfillmentMethod::class,
+            'pickup_location' => 'array',
+            'pickup_contact' => 'array',
+            'ready_for_pickup_at' => 'datetime',
+            'picked_up_at' => 'datetime',
             'status' => OrderStatus::class,
             'payment_status' => PaymentStatus::class,
 
@@ -123,7 +134,7 @@ class Order extends Model
 
     public function getAvailableStatusesAttribute(): array
     {
-        return array_map(fn (OrderStatus $status): string => $status->value, $this->status->allowedTransitions());
+        return array_map(fn (OrderStatus $status): string => $status->value, $this->status->allowedTransitions($this->fulfillment_method ?? FulfillmentMethod::Delivery));
     }
 
     public function getAvailablePaymentStatusesAttribute(): array

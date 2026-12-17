@@ -6,6 +6,8 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class CheckoutPreviewRequest extends FormRequest
 {
+    use \App\Http\Requests\Api\V1\FulfillmentRules;
+
     public function authorize(): bool
     {
         return true;
@@ -14,18 +16,7 @@ class CheckoutPreviewRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'shipping_address_id' => [
-                'required',
-                'integer',
-                'exists:addresses,id',
-            ],
-
-            'billing_address_id' => [
-                'required',
-                'integer',
-                'exists:addresses,id',
-            ],
-
+            ...$this->fulfillmentRules(),
             'payment_method_id' => [
                 'sometimes',
                 'nullable',

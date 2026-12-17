@@ -2,6 +2,8 @@ export type OrderStatus =
   | "pending"
   | "confirmed"
   | "delivering"
+  | "picked_up"
+  | "ready_for_pickup"
   | "delivered"
   | "cancelled";
 
@@ -78,6 +80,7 @@ export type OrderPayment = {
   id: number;
   order_id: number;
   payment_method_id: number | null;
+  payment_method?: { type: string } | null;
   method_code: string | null;
   method_name: string | null;
   amount: string;
@@ -96,6 +99,9 @@ export type OrderPayment = {
 export type Order = {
   id: number;
   order_number: string;
+  fulfillment_method: "delivery" | "pickup";
+  pickup_contact?: { name: string; phone: string } | null;
+  pickup_location?: { name: string; address: string; opening_hours: string; phone: string } | null;
   user_id: number | null;
 
   customer: OrderCustomer | null;
@@ -141,6 +147,7 @@ export type OrderFilters = {
   page?: number;
   per_page?: number;
   search?: string;
+  fulfillment_method?: string;
   status?: OrderStatus | "all";
   payment_status?: PaymentStatus | "all";
   date_from?: string;

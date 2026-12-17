@@ -10,6 +10,7 @@ use Tests\TestCase;
 class CatalogApiTest extends TestCase
 {
     use RefreshDatabase;
+    use UsesApiDomain;
 
     public function test_it_returns_active_categories(): void
     {
@@ -25,7 +26,7 @@ class CatalogApiTest extends TestCase
             'is_active' => false,
         ]);
 
-        $response = $this->getJson('/api/v1/categories');
+        $response = $this->getJson($this->apiUrl('categories'));
 
         $response
             ->assertOk()
@@ -44,7 +45,7 @@ class CatalogApiTest extends TestCase
             'is_active' => true,
         ]);
 
-        $response = $this->getJson('/api/v1/categories/'.$category->slug);
+        $response = $this->getJson($this->apiUrl('categories/'.$category->slug));
 
         $response
             ->assertOk()
@@ -60,7 +61,7 @@ class CatalogApiTest extends TestCase
         ]);
 
         $this
-            ->getJson('/api/v1/categories/'.$category->slug)
+            ->getJson($this->apiUrl('categories/'.$category->slug))
             ->assertNotFound()
             ->assertJsonPath('success', false);
     }
@@ -85,7 +86,7 @@ class CatalogApiTest extends TestCase
             'is_active' => false,
         ]);
 
-        $response = $this->getJson('/api/v1/products');
+        $response = $this->getJson($this->apiUrl('products'));
 
         $response
             ->assertOk()
@@ -122,7 +123,7 @@ class CatalogApiTest extends TestCase
             'is_active' => true,
         ]);
 
-        $response = $this->getJson('/api/v1/products?category=perfume');
+        $response = $this->getJson($this->apiUrl('products?category=perfume'));
 
         $response
             ->assertOk()
@@ -152,7 +153,7 @@ class CatalogApiTest extends TestCase
             'is_featured' => false,
         ]);
 
-        $response = $this->getJson('/api/v1/products/featured');
+        $response = $this->getJson($this->apiUrl('products/featured'));
 
         $response
             ->assertOk()
@@ -175,7 +176,7 @@ class CatalogApiTest extends TestCase
             'is_active' => true,
         ]);
 
-        $response = $this->getJson('/api/v1/products/'.$product->slug);
+        $response = $this->getJson($this->apiUrl('products/'.$product->slug));
 
         $response
             ->assertOk()
@@ -196,7 +197,7 @@ class CatalogApiTest extends TestCase
         ]);
 
         $this
-            ->getJson('/api/v1/products/'.$product->slug)
+            ->getJson($this->apiUrl('products/'.$product->slug))
             ->assertNotFound()
             ->assertJsonPath('success', false);
     }

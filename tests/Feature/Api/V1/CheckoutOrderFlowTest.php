@@ -2,7 +2,10 @@
 
 namespace Tests\Feature\Api\V1;
 
+use App\Enums\OrderStatus;
+use App\Enums\PaymentStatus;
 use App\Models\Address;
+use App\Services\OrderService;
 use App\Models\Cart;
 use App\Models\Location;
 use App\Models\Order;
@@ -551,6 +554,94 @@ class CheckoutOrderFlowTest extends TestCase
         return 'http://'
             . config('app.api_domain')
             . $path;
+    }
+
+    private function pickupCart(bool $cash = true): array
+    {
+        [$user, $address, $method] = $this->checkoutContext();
+        $address->delete();
+        Sanctum::actingAs($user);
+        $method->update(['type' => $cash ? 'cod' : 'ewallet', 'requires_proof' => !$cash]);
+        $product = $this->product(['price' => 10000, 'stock_quantity' => 10]);
+        $this->cartWithItem($user, $product, 2);
+        $this->setCommerceSettings(6000, 5);
+        foreach ([
+            'pickup_enabled' => '1', 'pickup_shop_name' => 'BSC', 'pickup_shop_address' => 'Main Street',
+            'pickup_shop_phone' => '0912345678', 'pickup_opening_hours' => '9am to 6pm',
+            'checkout_discount_enabled' => '1', 'checkout_discount_percent' => '10',
+        ] as $key => $value) {
+            Setting::where('key', $key)->update(['value' => $value]);
+        }
+
+        return [$user, $product, [
+            'fulfillment_method' => 'pickup', 'payment_method_id' => $method->id,
+            'pickup_name' => 'Customer', 'pickup_phone' => '0912345678',
+        ]];
+    }
+
+    public function test_pickup_without_address_preserves_discount_tax_and_contact_through_collection(): void
+    {
+        [$user, $product, $payload] = $this->pickupCart();
+        $this->getJson($this->apiUrl('/v1/checkout/pickup'))->assertOk()->assertJsonPath('data.name', 'BSC');
+        $this->postJson($this->apiUrl('/v1/checkout/preview'), $payload)
+            ->assertOk()->assertJsonPath('data.shipping_address', null)
+            ->assertJsonPath('data.summary.shipping_total', 0)
+            ->assertJsonPath('data.summary.discount_total', 2000)
+            ->assertJsonPath('data.summary.tax_total', 900)
+            ->assertJsonPath('data.summary.grand_total', 18900);
+        $this->postJson($this->apiUrl('/v1/orders'), $payload)->assertCreated()
+            ->assertJsonPath('data.order.fulfillment_method', 'pickup')
+            ->assertJsonPath('data.order.pickup_contact.phone', '0912345678');
+        $order = Order::sole();
+        foreach ([new \App\Mail\OrderConfirmationMail($order), new \App\Mail\AdminNewOrderMail($order)] as $mail) {
+            $mail->assertSeeInHtml('Shop pickup');
+            $mail->assertSeeInHtml('Main Street');
+            $mail->assertSeeInHtml('Pay at Shop');
+            $mail->assertDontSeeInHtml('Delivery Address');
+        }
+        $this->assertNull($order->billing_address);
+        $this->assertNull($order->shipping_address);
+        $this->assertSame('0.00', $order->shipping_total);
+        $this->assertSame('18900.00', $order->grand_total);
+        $this->assertSame(8, $product->refresh()->stock_quantity);
+        Setting::where('key', 'pickup_shop_name')->update(['value' => 'New shop']);
+        $this->assertSame('BSC', $order->refresh()->pickup_location['name']);
+        $service = app(OrderService::class);
+        $confirmed = $service->transitionStatus($order, OrderStatus::Confirmed, $user);
+        $this->assertSame(['ready_for_pickup', 'cancelled'], $confirmed->available_statuses);
+        $service->transitionStatus($order, OrderStatus::ReadyForPickup, $user);
+        $service->transitionStatus($order, OrderStatus::PickedUp, $user);
+        $service->transitionPayment($order, PaymentStatus::Paid);
+        $this->assertNotNull($order->refresh()->picked_up_at);
+        $this->assertDatabaseHas('customer_profiles', ['user_id' => $user->id, 'total_orders' => 1, 'total_spent' => 18900]);
+    }
+
+    public function test_pickup_enforces_availability_contact_and_delivery_address_validation(): void
+    {
+        [, , $payload] = $this->pickupCart();
+        $orders = $this->apiUrl('/v1/orders');
+        $preview = $this->apiUrl('/v1/checkout/preview');
+        $this->postJson($preview, [])->assertJsonValidationErrors(['shipping_address_id', 'billing_address_id']);
+        $this->postJson($orders, [...$payload, 'pickup_phone' => 'bad'])->assertJsonValidationErrors('pickup_phone');
+        $this->postJson($preview, [...$payload, 'fulfillment_method' => 'other'])->assertJsonValidationErrors('fulfillment_method');
+        Setting::where('key', 'pickup_enabled')->update(['value' => '0']);
+        $this->getJson($this->apiUrl('/v1/checkout/pickup'))->assertJsonPath('data', null);
+        $this->postJson($preview, $payload)->assertJsonValidationErrors('fulfillment_method');
+        $this->postJson($orders, $payload)->assertJsonValidationErrors('fulfillment_method');
+        $this->assertDatabaseCount('orders', 0);
+    }
+
+    public function test_pickup_wallet_requires_proof_and_cancellation_restores_stock(): void
+    {
+        Storage::fake('public');
+        [$user, $product, $payload] = $this->pickupCart(false);
+        $url = $this->apiUrl('/v1/orders');
+        $this->postJson($url, $payload)->assertJsonValidationErrors('payment_proof');
+        $this->post($url, [...$payload, 'payment_proof' => UploadedFile::fake()->image('proof.png')])->assertCreated();
+        $order = Order::sole();
+        $this->assertSame(8, $product->refresh()->stock_quantity);
+        app(OrderService::class)->transitionStatus($order, OrderStatus::Cancelled, $user);
+        $this->assertSame(10, $product->refresh()->stock_quantity);
     }
 
     private function checkoutContext(): array

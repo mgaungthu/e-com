@@ -643,6 +643,7 @@ export default function OrderDetailPage() {
         "Guest customer";
 
     const paymentMethodName =
+        order.fulfillment_method === "pickup" && (order.latest_payment?.payment_method?.type === "cod" || order.payment_method === "cod") ? "Pay at Shop" :
         order.latest_payment?.method_name ||
         formatPaymentMethod(
             order.payment_method,
@@ -1081,7 +1082,7 @@ export default function OrderDetailPage() {
 
                             <div className="flex justify-between text-slate-600">
                                 <span>
-                                    Shipping
+                                    {order.fulfillment_method === "pickup" ? "Pickup fee" : "Shipping"}
                                 </span>
 
                                 <span className="tabular-nums">
@@ -1117,7 +1118,14 @@ export default function OrderDetailPage() {
                         </div>
                     </DetailCard>
 
-                    <div className="grid gap-6 md:grid-cols-2">
+                    {order.pickup_location ? (
+                        <section className="space-y-2 rounded-xl border border-slate-200 bg-white p-5 text-sm">
+                            <h3 className="font-semibold">Shop pickup · {order.pickup_location.name}</h3>
+                            <p>{order.pickup_location.address}</p>
+                            <p>{order.pickup_location.opening_hours} · {order.pickup_location.phone}</p>
+                            <p>Pickup contact · {order.pickup_contact?.name} · {order.pickup_contact?.phone}</p>
+                        </section>
+                    ) : <div className="grid gap-6 md:grid-cols-2">
                         <AddressCard
                             title="Shipping address"
                             address={
@@ -1131,7 +1139,7 @@ export default function OrderDetailPage() {
                                 order.billing_address
                             }
                         />
-                    </div>
+                    </div>}
 
                     {order.notes ? (
                         <section className="rounded-xl border border-slate-200 bg-white p-5">

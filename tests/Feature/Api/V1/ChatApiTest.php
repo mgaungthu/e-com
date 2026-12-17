@@ -14,6 +14,7 @@ use Tests\TestCase;
 class ChatApiTest extends TestCase
 {
     use RefreshDatabase;
+    use UsesApiDomain;
 
     private function verifiedUser(): User
     {
@@ -24,18 +25,18 @@ class ChatApiTest extends TestCase
 
     public function test_chat_requires_authentication(): void
     {
-        $this->getJson('/api/v1/chat/conversation')
+        $this->getJson($this->apiUrl('chat/conversation'))
             ->assertUnauthorized();
 
-        $this->getJson('/api/v1/chat/conversation/messages')
+        $this->getJson($this->apiUrl('chat/conversation/messages'))
             ->assertUnauthorized();
 
-        $this->postJson('/api/v1/chat/conversation/messages', [
+        $this->postJson($this->apiUrl('chat/conversation/messages'), [
             'type' => 'text',
             'message' => 'Hello',
         ])->assertUnauthorized();
 
-        $this->postJson('/api/v1/chat/conversation/read')
+        $this->postJson($this->apiUrl('chat/conversation/read'))
             ->assertUnauthorized();
     }
 
@@ -45,7 +46,7 @@ class ChatApiTest extends TestCase
 
         Sanctum::actingAs($user);
 
-        $response = $this->getJson('/api/v1/chat/conversation');
+        $response = $this->getJson($this->apiUrl('chat/conversation'));
 
         $response
             ->assertOk()
@@ -63,7 +64,7 @@ class ChatApiTest extends TestCase
          * Requesting the conversation again must reuse
          * the existing conversation.
          */
-        $this->getJson('/api/v1/chat/conversation')->assertOk();
+        $this->getJson($this->apiUrl('chat/conversation'))->assertOk();
 
         $this->assertDatabaseCount('conversations', 1);
     }
@@ -74,7 +75,7 @@ class ChatApiTest extends TestCase
 
         Sanctum::actingAs($user);
 
-        $response = $this->postJson('/api/v1/chat/conversation/messages', [
+        $response = $this->postJson($this->apiUrl('chat/conversation/messages'), [
             'type' => 'text',
             'message' => 'Hello Burmese Shave Club',
         ], );
@@ -117,7 +118,7 @@ class ChatApiTest extends TestCase
 
         Sanctum::actingAs($user);
 
-        $this->postJson('/api/v1/chat/conversation/messages', [
+        $this->postJson($this->apiUrl('chat/conversation/messages'), [
             'type' => 'text',
             'message' => '',
         ], )
@@ -174,7 +175,7 @@ class ChatApiTest extends TestCase
 
         Sanctum::actingAs($user);
 
-        $response = $this->getJson('/api/v1/chat/conversation/messages');
+        $response = $this->getJson($this->apiUrl('chat/conversation/messages'));
 
         $response
             ->assertOk()
@@ -232,7 +233,7 @@ class ChatApiTest extends TestCase
 
         Sanctum::actingAs($user);
 
-        $response = $this->getJson('/api/v1/chat/conversation/messages');
+        $response = $this->getJson($this->apiUrl('chat/conversation/messages'));
 
         $response->assertOk();
 
@@ -271,12 +272,12 @@ class ChatApiTest extends TestCase
         /*
          * Conversation should have one unread admin message.
          */
-        $this->getJson('/api/v1/chat/conversation')
+        $this->getJson($this->apiUrl('chat/conversation'))
             ->assertOk()
             ->assertJsonPath('data.conversation.unread_count', 1);
 
         $response =
-            $this->postJson('/api/v1/chat/conversation/read');
+            $this->postJson($this->apiUrl('chat/conversation/read'));
 
         $response
             ->assertOk()
@@ -301,7 +302,7 @@ class ChatApiTest extends TestCase
 
         Sanctum::actingAs($user);
 
-        $response = $this->postJson('/api/v1/chat/conversation/messages', [
+        $response = $this->postJson($this->apiUrl('chat/conversation/messages'), [
             'type' => 'feed',
             'feed_id' => $feed->id,
         ], );
@@ -325,7 +326,7 @@ class ChatApiTest extends TestCase
 
         Sanctum::actingAs($user);
 
-        $this->postJson('/api/v1/chat/conversation/messages', [
+        $this->postJson($this->apiUrl('chat/conversation/messages'), [
             'type' => 'feed',
         ], )
             ->assertUnprocessable()
@@ -344,7 +345,7 @@ class ChatApiTest extends TestCase
 
         Sanctum::actingAs($user);
 
-        $response = $this->postJson('/api/v1/chat/conversation/messages', [
+        $response = $this->postJson($this->apiUrl('chat/conversation/messages'), [
             'type' => 'product',
             'product_id' => $product->id,
         ], );
@@ -369,7 +370,7 @@ class ChatApiTest extends TestCase
 
         Sanctum::actingAs($user);
 
-        $this->postJson('/api/v1/chat/conversation/messages', [
+        $this->postJson($this->apiUrl('chat/conversation/messages'), [
             'type' => 'product',
         ], )
             ->assertUnprocessable()

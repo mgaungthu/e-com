@@ -7,6 +7,7 @@ use App\Models\Setting;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
@@ -33,6 +34,13 @@ class SettingController extends Controller
         Gate::authorize('settings.manage');
 
         $validated = $request->validate([
+            'pickup_enabled' => ['sometimes', 'boolean'],
+            'pickup_shop_name' => ['required_if:pickup_enabled,true', 'nullable', 'string', 'max:255'],
+            'pickup_shop_address' => ['required_if:pickup_enabled,true', 'nullable', 'string', 'max:1000'],
+            'pickup_shop_phone' => ['required_if:pickup_enabled,true', 'nullable', 'string', 'max:30'],
+            'pickup_opening_hours' => ['required_if:pickup_enabled,true', 'nullable', 'string', 'max:255'],
+            'pickup_google_maps_url' => ['nullable', 'url:https', 'max:2048'],
+            'pickup_instructions' => ['nullable', 'string', 'max:1000'],
             'store_name' => ['required', 'string', 'max:255'],
             'support_email' => ['nullable', 'email', 'max:255'],
             'support_phone' => ['nullable', 'string', 'max:30'],
@@ -73,17 +81,19 @@ class SettingController extends Controller
             ],
         ]);
 
-        foreach ($validated as $key => $value) {
-            $storedValue = is_bool($value)
-                ? ($value ? '1' : '0')
-                : (string) ($value ?? '');
+        DB::transaction(function () use ($validated) {
+            foreach ($validated as $key => $value) {
+                $storedValue = is_bool($value)
+                    ? ($value ? '1' : '0')
+                    : (string) ($value ?? '');
 
-            Setting::query()
-                ->where('key', $key)
-                ->update([
-                    'value' => $storedValue,
-                ]);
-        }
+                Setting::query()
+                    ->where('key', $key)
+                    ->update([
+                        'value' => $storedValue,
+                    ]);
+            }
+        });
 
         Cache::forget('app.settings');
 
